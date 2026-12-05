@@ -1,0 +1,58 @@
+
+name: Build YIERBUBU Portable
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: RedIce007/YIERBUBU
+          ref: v0.1.0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configure portable storage
+        shell: pwsh
+        run: |
+          $path = "src-tauri/tauri.conf.json"
+          $cfg = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
+          $cfg.app.appDirectoriesOverride = @{
+            config = "./Data"
+            data = "./Data"
+            localData = "./Cache"
+            cache = "./Cache"
+            log = "./Logs"
+          }
+          $cfg | ConvertTo-Json -Depth 100 | Set-Content $path -Encoding utf8
+
+      - name: Prepare Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build portable EXE
+        run: npm run tauri:build -- --no-bundle --target x86_64-pc-windows-msvc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YIERBUBU-Portable
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/yierbubu.exe
+          if-no-files-found: error
